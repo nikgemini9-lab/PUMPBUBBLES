@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PumpBubbles — Real-time Pump.fun Visualizer</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #050510;
+      color: #e0e0ff;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top HUD */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: linear-gradient(180deg, rgba(5,5,20,0.95) 0%, rgba(5,5,20,0) 100%);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #logo {
+      font-size: 22px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #a855f7, #3b82f6, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    #logo span {
+      font-weight: 400;
+      opacity: 0.7;
+    }
+
+    #stats {
+      display: flex;
+      gap: 20px;
+      font-size: 12px;
+      color: rgba(200,200,255,0.7);
+      pointer-events: none;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .stat-value {
+      font-size: 16px;
+      font-weight: 700;
+      color: #e0e0ff;
+    }
+
+    .stat-label {
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-size: 9px;
+      opacity: 0.6;
+    }
+
+    /* Connection status */
+    #connection-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: rgba(200,200,255,0.7);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      transition: background 0.3s;
+    }
+
+    .status-dot.connected {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.mock {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    /* Controls panel */
+    #controls {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: rgba(10,10,30,0.9);
+      border: 1px solid rgba(100,100,200,0.2);
+      border-radius: 16px;
+      padding: 12px 20px;
+      z-index: 10;
+      backdrop-filter: blur(10px);
+      pointer-events: all;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .control-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: rgba(200,200,255,0.6);
+      white-space: nowrap;
+    }
+
+    .control-value {
+      font-size: 13px;
+      font-weight: 700;
+      color: #a855f7;
+      min-width: 60px;
+      text-align: center;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 120px;
+      height: 4px;
+      background: rgba(100,100,200,0.3);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #a855f7;
+      cursor: pointer;
+      box-shadow: 0 0 8px #a855f7;
+    }
+
+    .divider {
+      width: 1px;
+      height: 30px;
+      background: rgba(100,100,200,0.2);
+    }
+
+    /* Size mode buttons */
+    .mode-btn {
+      padding: 5px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(100,100,200,0.3);
+      background: transparent;
+      color: rgba(200,200,255,0.6);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .mode-btn.active {
+      background: rgba(168,85,247,0.2);
+      border-color: #a855f7;
+      color: #a855f7;
+    }
+
+    .mode-btn:hover {
+      border-color: rgba(168,85,247,0.6);
+      color: rgba(200,200,255,0.9);
+    }
+
+    /* Tooltip */
+    #tooltip {
+      position: absolute;
+      pointer-events: none;
+      z-index: 100;
+      display: none;
+      background: rgba(8,8,24,0.95);
+      border: 1px solid rgba(168,85,247,0.4);
+      border-radius: 12px;
+      padding: 14px 16px;
+      min-width: 200px;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(168,85,247,0.1);
+    }
+
+    #tooltip.visible {
+      display: block;
+    }
+
+    .tooltip-symbol {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+
+    .tooltip-name {
+      font-size: 11px;
+      color: rgba(200,200,255,0.5);
+      margin-bottom: 10px;
+    }
+
+    .tooltip-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(100,100,200,0.1);
+    }
+
+    .tooltip-row:last-child {
+      border-bottom: none;
+    }
+
+    .tooltip-key {
+      color: rgba(200,200,255,0.5);
+      font-weight: 500;
+    }
+
+    .tooltip-val {
+      font-weight: 700;
+      color: #e0e0ff;
+    }
+
+    .tooltip-val.green { color: #22c55e; }
+    .tooltip-val.red { color: #ef4444; }
+
+    /* Loading screen */
+    #loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #050510;
+      z-index: 50;
+      gap: 16px;
+      transition: opacity 0.5s;
+    }
+
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loading-title {
+      font-size: 36px;
+      font-weight: 900;
+      background: linear-gradient(135deg, #a855f7, #3b82f6, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .loading-subtitle {
+      font-size: 14px;
+      color: rgba(200,200,255,0.4);
+    }
+
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(168,85,247,0.2);
+      border-top-color: #a855f7;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-top: 8px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Legend */
+    #legend {
+      position: absolute;
+      top: 70px;
+      right: 16px;
+      background: rgba(10,10,30,0.85);
+      border: 1px solid rgba(100,100,200,0.15);
+      border-radius: 10px;
+      padding: 10px 14px;
+      z-index: 10;
+      backdrop-filter: blur(10px);
+      font-size: 11px;
+    }
+
+    .legend-title {
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: rgba(200,200,255,0.5);
+      margin-bottom: 8px;
+      font-size: 9px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 2px 0;
+      color: rgba(200,200,255,0.7);
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    /* Activity feed */
+    #activity-feed {
+      position: absolute;
+      bottom: 80px;
+      left: 16px;
+      width: 260px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow: hidden;
+      max-height: 200px;
+    }
+
+    .activity-item {
+      background: rgba(10,10,30,0.85);
+      border: 1px solid rgba(100,100,200,0.15);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      animation: slideIn 0.3s ease;
+      backdrop-filter: blur(5px);
+    }
+
+    @keyframes slideIn {
+      from { transform: translateX(-20px); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    .activity-item.pump { border-color: rgba(34,197,94,0.3); }
+    .activity-item.dump { border-color: rgba(239,68,68,0.3); }
+    .activity-item.new { border-color: rgba(168,85,247,0.3); }
+
+    .activity-symbol { font-weight: 700; color: #ffffff; }
+    .activity-change.up { color: #22c55e; }
+    .activity-change.down { color: #ef4444; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Loading screen -->
+    <div id="loading">
+      <div class="loading-title">PumpBubbles</div>
+      <div class="loading-subtitle">Connecting to Pump.fun real-time data...</div>
+      <div class="loading-spinner"></div>
+    </div>
+
+    <!-- Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div id="logo">Pump<span>Bubbles</span></div>
+      <div id="stats">
+        <div class="stat-item">
+          <div class="stat-value" id="stat-tokens">0</div>
+          <div class="stat-label">Tokens</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="stat-volume">$0</div>
+          <div class="stat-label">5m Volume</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="stat-pumping">0</div>
+          <div class="stat-label">Pumping</div>
+        </div>
+      </div>
+      <div id="connection-status">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="status-text">Connecting...</span>
+      </div>
+    </div>
+
+    <!-- Cluster legend -->
+    <div id="legend">
+      <div class="legend-title">Clusters</div>
+      <div id="legend-items"></div>
+    </div>
+
+    <!-- Activity feed -->
+    <div id="activity-feed"></div>
+
+    <!-- Controls -->
+    <div id="controls">
+      <div class="control-group">
+        <span class="control-label">Min MCap</span>
+        <input type="range" id="mcap-slider" min="0" max="5" step="1" value="0" />
+        <span class="control-value" id="mcap-value">$10K</span>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="control-group">
+        <span class="control-label">Size by</span>
+        <button class="mode-btn active" data-mode="marketcap">MCap</button>
+        <button class="mode-btn" data-mode="volume">Volume</button>
+        <button class="mode-btn" data-mode="change">Change</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="control-group">
+        <span class="control-label">Max Age</span>
+        <input type="range" id="age-slider" min="0" max="4" step="1" value="4" />
+        <span class="control-value" id="age-value">Any</span>
+      </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div id="tooltip">
+      <div class="tooltip-symbol" id="tt-symbol">TOKEN</div>
+      <div class="tooltip-name" id="tt-name">Token Name</div>
+      <div class="tooltip-row">
+        <span class="tooltip-key">Market Cap</span>
+        <span class="tooltip-val" id="tt-mcap">-</span>
+      </div>
+      <div class="tooltip-row">
+        <span class="tooltip-key">5m Volume</span>
+        <span class="tooltip-val" id="tt-volume">-</span>
+      </div>
+      <div class="tooltip-row">
+        <span class="tooltip-key">Price Change</span>
+        <span class="tooltip-val" id="tt-change">-</span>
+      </div>
+      <div class="tooltip-row">
+        <span class="tooltip-key">Age</span>
+        <span class="tooltip-val" id="tt-age">-</span>
+      </div>
+      <div class="tooltip-row">
+        <span class="tooltip-key">Buys / Sells</span>
+        <span class="tooltip-val" id="tt-trades">-</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
